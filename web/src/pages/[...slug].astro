@@ -1,0 +1,83 @@
+---
+import Base from "../layouts/Base.astro";
+import { getPages, renderPage, sectionFor } from "../lib/content.mjs";
+import { site } from "../site.config.mjs";
+
+export function getStaticPaths() {
+  return getPages()
+    .filter((p) => p.url !== "/skripsi" && !p.rel.startsWith("repositories"))
+    .map((p) => ({ params: { slug: p.url === "/" ? undefined : p.url.slice(1) }, props: { rel: p.rel } }));
+}
+
+const { rel } = Astro.props;
+const pages = getPages();
+const page = pages.find((p) => p.rel === rel)!;
+const { html, headings, hasMath, hasMermaid } = renderPage(page);
+const lang = page.lang as "en" | "id";
+const isHome = page.url === "/" || page.url === "/id";
+
+// the same page in the other language, when it exists
+const otherRel = lang === "id" ? page.rel.replace(/^id\//, "") : "id/" + page.rel;
+const other = pages.find((p) => p.rel === otherRel);
+const altLang = other ? other.url : lang === "id" ? "/" : "/id";
+
+const { top, trail } = sectionFor(page.url);
+const showSide = top && top.children.length > 0 && top.url !== "/id";
+const toc = isHome ? [] : headings.filter((h) => h.depth === 2 || h.depth === 3);
+const crumbs = [{ title: lang === "id" ? "Beranda" : "Home", url: lang === "id" ? "/id" : "/" }, ...trail.slice(0, -1)];
+const dateText = page.date
+  ? page.date.toLocaleDateString(lang === "id" ? "id-ID" : "en-GB", { day: "numeric", month: "long", year: "numeric" })
+  : "";
+const t = lang === "id" ? { onpage: "Di halaman ini", section: "Bagian ini", work: "Lihat proyek", book: site.book.id } : { onpage: "On this page", section: "In this section", work: "See projects", book: site.book.en };
+---
+<Base title={page.title} lang={lang} path={page.url} altLang={altLang} math={hasMath} mermaid={hasMermaid} description={page.subtitle || undefined}>
+  {isHome ? (
+    <section slot="hero" class="hero">
+      <div class="hero-bg" style="background-image:url('/assets/hutan-mangrove-sumatera.jpg')"></div>
+      <div class="hero-inner">
+        <p class="eyebrow">{lang === "id" ? "Kehutanan · Penginderaan jauh · GIS open-source" : "Forestry · Remote sensing · Open-source GIS"}</p>
+        <h1>{site.name}</h1>
+        <p class="lead">{page.subtitle || site.tagline}</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={lang === "id" ? "/id/projects" : "/projects"}>{t.work}</a>
+          <a class="btn btn-outline-light" href={site.book.url}>{t.book}</a>
+        </div>
+      </div>
+    </section>
+  ) : (
+    <section slot="hero" class="pagehead">
+      <div class="pagehead-inner">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          {crumbs.map((c, i) => (<>{i > 0 && <span aria-hidden="true">/</span>}<a href={c.url}>{c.title}</a></>))}
+        </nav>
+        <h1>{page.title}</h1>
+        {page.subtitle && <p class="lead">{page.subtitle}</p>}
+        {dateText && <p class="meta">{dateText}</p>}
+      </div>
+    </section>
+  )}
+
+  <div class={`layout ${showSide ? "has-side" : ""} ${toc.length > 2 ? "has-toc" : ""}`}>
+    {showSide && (
+      <aside class="sidenav" aria-label={t.section}>
+        <details open>
+          <summary><a href={top.url}>{top.title}</a></summary>
+          <ul>
+            {top.children.map((c) => (
+              <li><a href={c.url} class={c.url === page.url ? "current" : undefined}>{c.title}</a></li>
+            ))}
+          </ul>
+        </details>
+      </aside>
+    )}
+    <article class="prose" set:html={html} />
+    {toc.length > 2 && (
+      <aside class="onpage" aria-label={t.onpage}>
+        <p class="onpage-title">{t.onpage}</p>
+        <ul>
+          {toc.map((h) => (<li class={`d${h.depth}`}><a href={`#${h.id}`}>{h.text}</a></li>))}
+        </ul>
+      </aside>
+    )}
+  </div>
+</Base>

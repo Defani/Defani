@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.claude/
+# copied or generated when the site starts or builds
+public/assets/
+public/nb-assets/
+public/perpus/
+public/*.pdf

@@ -1,0 +1,111 @@
+---
+// The thesis as a book: the PDF in public/skripsi/skripsi.pdf, page by page.
+import fs from "node:fs";
+import path from "node:path";
+import Base from "../layouts/Base.astro";
+
+const PDF = "/skripsi/skripsi.pdf";
+const hasPdf = fs.existsSync(path.join(process.cwd(), "public", "skripsi", "skripsi.pdf"));
+const title = "Pemodelan Simpanan Karbon Mangrove Berbasis Citra Sentinel 2A";
+---
+<Base title="Thesis" path="/skripsi" altLang={null} description={`Skripsi: ${title}, Muara Sungai Cipunegara, Subang.`}>
+  <section slot="hero" class="pagehead">
+    <div class="pagehead-inner">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a></nav>
+      <h1>{title}</h1>
+      <p class="lead">Skripsi · Muara Sungai Cipunegara, Subang, Jawa Barat · Kehutanan, Universitas Kuningan</p>
+    </div>
+  </section>
+
+  <section class="reader">
+    {hasPdf ? (
+      <>
+        <div class="reader-bar">
+          <button type="button" id="prev" aria-label="Previous page">‹ Prev</button>
+          <span class="status" id="status">–</span>
+          <button type="button" id="next" aria-label="Next page">Next ›</button>
+          <label class="status">Page <input type="number" id="goto" min="1" value="1" /></label>
+          <span class="spacer"></span>
+          <a class="rbtn" href={PDF} target="_blank" rel="noopener">Open PDF</a>
+          <a class="rbtn" href={PDF} download>Download</a>
+        </div>
+        <div class="reader-stage"><div id="book"></div></div>
+        <p class="reader-note" id="note">Use the arrow keys or click the page corners to turn pages.</p>
+        <script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+        <script is:inline src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+        <script is:inline define:vars={{ file: PDF }}>
+          pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+          const $ = (id) => document.getElementById(id);
+          (async () => {
+            const pdf = await pdfjsLib.getDocument(file).promise;
+            const count = pdf.numPages;
+            const first = await pdf.getPage(1);
+            const vp = first.getViewport({ scale: 1 });
+            const ratio = vp.height / vp.width;
+            const stage = document.querySelector(".reader-stage");
+            const portrait = stage.clientWidth < 760;
+            const avail = portrait ? stage.clientWidth - 32 : (stage.clientWidth - 64) / 2;
+            const pageW = Math.max(240, Math.min(avail, (window.innerHeight - 200) / ratio, 600));
+            const book = $("book");
+            for (let i = 1; i <= count; i++) {
+              const el = document.createElement("div");
+              el.className = "page";
+              el.dataset.n = i;
+              if (i === 1 || i === count) el.dataset.density = "hard";
+              el.innerHTML = `<span class="ph">Page ${i}</span>`;
+              book.appendChild(el);
+            }
+            const drawn = new Set();
+            async function draw(n) {
+              if (n < 1 || n > count || drawn.has(n)) return;
+              drawn.add(n);
+              const page = await pdf.getPage(n);
+              const scale = (pageW * (window.devicePixelRatio || 1) * 1.4) / page.getViewport({ scale: 1 }).width;
+              const viewport = page.getViewport({ scale });
+              const canvas = document.createElement("canvas");
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+              book.querySelector(`.page[data-n="${n}"]`).replaceChildren(canvas);
+            }
+            const around = (n) => { for (let k = n - 1; k <= n + 4; k++) draw(k); };
+            const flip = new St.PageFlip(book, {
+              width: Math.round(pageW), height: Math.round(pageW * ratio), size: "fixed",
+              showCover: true, maxShadowOpacity: 0.4, mobileScrollSupport: false, usePortrait: portrait,
+            });
+            flip.loadFromHTML(book.querySelectorAll(".page"));
+            const update = () => {
+              const i = flip.getCurrentPageIndex();
+              $("status").textContent = `${i + 1} / ${count}`;
+              $("goto").value = i + 1;
+              around(i + 1);
+            };
+            flip.on("flip", update);
+            update();
+            $("prev").onclick = () => flip.flipPrev();
+            $("next").onclick = () => flip.flipNext();
+            $("goto").onchange = (e) => {
+              const n = Math.min(count, Math.max(1, Number(e.target.value) || 1));
+              around(n);
+              flip.turnToPage(n - 1);
+              update();
+            };
+            document.addEventListener("keydown", (e) => {
+              if (e.target.tagName === "INPUT") return;
+              if (e.key === "ArrowRight") flip.flipNext();
+              if (e.key === "ArrowLeft") flip.flipPrev();
+            });
+          })().catch((e) => { $("note").textContent = "The book could not be opened: " + e.message; });
+        </script>
+      </>
+    ) : (
+      <div class="reader-stage">
+        <div class="reader-empty">
+          <h2>The thesis PDF is coming soon</h2>
+          <p>This page will show the full thesis as a book you can flip through, page by page.</p>
+          <p>To publish it, add the file as <code>web/public/skripsi/skripsi.pdf</code>.</p>
+        </div>
+      </div>
+    )}
+  </section>
+</Base>
